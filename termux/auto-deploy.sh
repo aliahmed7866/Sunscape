@@ -15,7 +15,8 @@ mkdir -p "$STATE_DIR"
 log() { printf '%s %s\n' "$LOG_PREFIX" "$*"; }
 
 health_ok() {
-  curl -fsS --max-time 8 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1
+  curl -fsS --max-time 8 "http://127.0.0.1:$PORT/health" 2>/dev/null |
+    python -c 'import json,sys; sys.exit(json.load(sys.stdin).get("service") != "sunscape")' 2>/dev/null
 }
 
 deploy_once() {
@@ -30,11 +31,14 @@ deploy_once() {
   [ -n "$remote_sha" ] || { log "Could not read origin/$BRANCH"; return 1; }
 
   local_sha="$(git rev-parse HEAD 2>/dev/null || true)"
-  [ "$remote_sha" != "$local_sha" ] || return 0
+  if [ "$remote_sha" = "$local_sha" ] && [ "$(cat "$STATE_DIR/pending-sha" 2>/dev/null)" != "$remote_sha" ]; then
+    return 0
+  fi
 
   log "New origin/$BRANCH commit detected: ${remote_sha:0:12}"
   git fetch --quiet origin "$BRANCH" || { log "Fetch failed"; return 1; }
-  git checkout --quiet "$BRANCH" || { log "Checkout failed"; return 1; }
+  [ "$(git branch --show-current)" = "$BRANCH" ] || { log "Checkout is on a different branch."; return 1; }
+  printf '%s\n' "$remote_sha" > "$STATE_DIR/pending-sha" || return 1
   git merge --ff-only --quiet "origin/$BRANCH" || { log "Fast-forward failed; no restart performed"; return 1; }
 
   if [ -x "$APP_DIR/.venv/bin/pip" ] && [ -f requirements.txt ]; then
@@ -45,6 +49,7 @@ deploy_once() {
   local service_dir="${SVDIR:-$PREFIX/var/service}/$SERVICE"
   if [ -e "$service_dir/down" ]; then
     printf '%s\n' "$remote_sha" > "$STATE_DIR/last_successful_sha"
+    rm -f "$STATE_DIR/pending-sha"
     log "Updated files. Sunscape remains off."
     return 0
   fi
@@ -61,6 +66,7 @@ deploy_once() {
     sleep 2
     if health_ok; then
       printf '%s\n' "$remote_sha" > "$STATE_DIR/last_successful_sha"
+      rm -f "$STATE_DIR/pending-sha"
       log "Deployed ${remote_sha:0:12}; health check passed."
       return 0
     fi
@@ -71,7 +77,6 @@ deploy_once() {
 }
 
 log "Watching origin/$BRANCH every ${INTERVAL}s"
-while true; do
-  deploy_once || true
-  sleep "$INTERVAL"
-done
+deploy_once || true
+sleep "$INTERVAL"
+exec bash "$APP_DIR/termux/auto-deploy.sh"
