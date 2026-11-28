@@ -44,7 +44,7 @@ def write_json(path, data):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["select", "save"])
+    parser.add_argument("action", choices=["select", "save", "save-paused"])
     parser.add_argument("port", nargs="?", type=int)
     args = parser.parse_args()
     config = Path(os.environ.get("SUNSCAPE_CONFIG_DIR", str(Path.home()/".config/sunscape"))) / "service.json"
@@ -54,12 +54,21 @@ def main():
     with registry.with_name(registry.name + ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         data = json.loads(registry.read_text()) if registry.exists() else {"apps": []}
+        if not isinstance(data, dict) or not isinstance(data.get("apps"), list):
+            raise ValueError("Invalid Admin Hub registry. Existing settings were preserved.")
         if args.action == "select":
             reserved = {int(row["port"]) for row in data.get("apps", []) if row.get("id") != "sunscape" and row.get("port")}
             print(select_port(os.environ.get("SUNSCAPE_PORT"), saved.get("port"), reserved))
             return
         port = args.port
-        if not port or not healthy(port):
+        reserved = {int(row["port"]) for row in data.get("apps", []) if row.get("id") != "sunscape" and row.get("port")}
+        if not port or not 1024 <= port <= 65535 or port in reserved:
+            raise SystemExit("The selected Sunscape port is invalid or reserved")
+        if args.action == "save-paused":
+            down = Path(os.environ["PREFIX"]) / "var/service/sunscape/down"
+            if not down.is_file():
+                raise SystemExit("Sunscape is not paused")
+        elif not healthy(port):
             raise SystemExit("Sunscape health verification failed; endpoint settings were not changed")
         root = str(Path(os.environ["SUNSCAPE_APP_DIR"]).resolve())
         endpoint = {"port": port, "health_url": f"http://127.0.0.1:{port}/health", "open_url": f"http://127.0.0.1:{port}"}

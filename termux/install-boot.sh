@@ -11,7 +11,7 @@ termux-wake-lock >/dev/null 2>&1 || true
 
 export SVDIR="$PREFIX/var/service"
 [ ! -f "$PREFIX/etc/profile.d/start-services.sh" ] || . "$PREFIX/etc/profile.d/start-services.sh"
-# runsv starts enabled services and honours the persistent down file.
+# runsv starts enabled services and honours each service's down file.
 EOF
 chmod +x "$BOOT_SCRIPT"
 
