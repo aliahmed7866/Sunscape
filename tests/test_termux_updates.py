@@ -46,16 +46,17 @@ def checkout(tmp_path):
     bin_dir.mkdir()
     # Stop only the watcher's final re-exec so the real deploy_once runs once.
     (bin_dir / 'bash').write_text('#!/bin/sh\ncase "$1" in */auto-deploy.sh) exit 0;; esac\nexec ' + shlex.quote(BASH) + ' "$@"\n')
-    for name in ('sleep', 'sv', 'sv-enable'):
-        (bin_dir / name).write_text('#!/bin/sh\nexit 0\n')
+    (bin_dir / 'sleep').write_text('#!/bin/sh\nexit 0\n')
+    for name in ('sv', 'sv-enable'):
+        (bin_dir / name).write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$HOME/supervisor-calls"\nexit 0\n')
     for file in bin_dir.iterdir():
         file.chmod(0o700)
     env = {**os.environ, 'HOME': str(tmp_path), 'SUNSCAPE_APP_DIR': str(phone), 'SUNSCAPE_BRANCH': 'main',
            'PREFIX': str(prefix), 'SVDIR': str(prefix / 'var/service'),
            'SUNSCAPE_DEPLOY_STATE_DIR': str(tmp_path / 'deploy-state'),
            'PATH': str(bin_dir) + ':' + os.environ['PATH']}
-    def run(name):
-        return subprocess.run([BASH, str(phone / 'termux' / name)], env=env,
+    def run(name, *args):
+        return subprocess.run([BASH, str(phone / 'termux' / name), *args], env=env,
                               capture_output=True, text=True, timeout=10)
     return origin, phone, run, tmp_path
 
@@ -110,3 +111,18 @@ def test_watcher_install_does_not_modify_checkout_permissions(checkout):
     runner = home / 'prefix/var/service/sunscape-deploy/run'
     assert 'exec bash ' in runner.read_text()
     assert runner.stat().st_mode & 0o111
+
+
+def test_refresh_migrates_old_watcher_without_turning_it_on(checkout):
+    origin, phone, run, home = checkout
+    service = home / 'prefix/var/service/sunscape-deploy'
+    service.mkdir(parents=True)
+    (service / 'down').touch()
+    runner = service / 'run'
+    runner.write_text('#!/bin/sh\nexec "' + str(phone / 'termux/auto-deploy.sh') + '"\n')
+    result = run('install-auto-deploy.sh', '--refresh')
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert 'exec bash ' in runner.read_text()
+    assert (service / 'down').exists()
+    assert not (home / 'supervisor-calls').exists()
+    assert not git(phone, 'status', '--porcelain')
