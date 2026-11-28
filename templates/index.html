@@ -44,11 +44,11 @@
         <p class="lede">A calm, nature-first forecast for sunrise and sunset potential using cloud layers, visibility, humidity, precipitation and recent local sky history.</p>
         <form class="search" id="search-form">
           <span class="search-icon">⌖</span>
-          <input id="query" placeholder="Search city, coast or postcode" aria-label="Search city or postcode" autocomplete="off">
-          <button id="search-button">READ THE SKY</button>
+          <input id="query" type="search" minlength="2" required enterkeyhint="search" placeholder="Search city, coast or postcode" aria-label="Search city or postcode" autocomplete="off">
+          <button id="search-button">Search</button>
         </form>
         <button class="location-button" id="location-button" type="button"><span>◎</span><span id="location-label">Use my location</span></button>
-        <p class="error" id="error" hidden></p>
+        <p class="error" role="status" id="error" hidden></p>
         <div class="results" id="results" hidden></div>
       </div>
       <div class="hero-visual" aria-hidden="true">
@@ -61,7 +61,7 @@
     <section class="dashboard" id="dashboard" hidden>
       <div class="section-head">
         <div><p class="eyebrow">7-DAY LIGHT OUTLOOK</p><h2 id="place-name"></h2><p id="place-meta"></p></div>
-        <div class="event-toggle"><button data-event="sunrise">☼ Sunrise</button><button class="active" data-event="sunset">◐ Sunset</button></div>
+        <div class="event-toggle"><button aria-pressed="false" data-event="sunrise">☼ Sunrise</button><button class="active" aria-pressed="true" data-event="sunset">◐ Sunset</button></div>
       </div>
       <div class="featured-grid">
         <article class="hero-score panel">
