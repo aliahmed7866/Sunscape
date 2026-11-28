@@ -10,13 +10,12 @@ if ! command -v sv >/dev/null 2>&1; then
   pkg install -y termux-services
 fi
 
-chmod +x "$APP_DIR/termux/auto-deploy.sh"
 mkdir -p "$SERVICE_DIR"
 cat > "$SERVICE_DIR/run" <<EOF
 #!/data/data/com.termux/files/usr/bin/bash
 exec 2>&1
 cd "$APP_DIR"
-exec "$APP_DIR/termux/auto-deploy.sh"
+exec bash "$APP_DIR/termux/auto-deploy.sh"
 EOF
 chmod +x "$SERVICE_DIR/run"
 

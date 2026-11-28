@@ -22,8 +22,9 @@ health_ok() {
 deploy_once() {
   cd "$APP_DIR" || { log "App directory missing: $APP_DIR"; return 1; }
 
-  if [ -n "$(git status --porcelain 2>/dev/null)" ]; then
+  if [ -n "$(git -c core.fileMode=false status --porcelain 2>/dev/null)" ]; then
     log "Working tree is dirty; skipping automatic deploy."
+    git -c core.fileMode=false status --short
     return 1
   fi
 
@@ -39,7 +40,7 @@ deploy_once() {
   git fetch --quiet origin "$BRANCH" || { log "Fetch failed"; return 1; }
   [ "$(git branch --show-current)" = "$BRANCH" ] || { log "Checkout is on a different branch."; return 1; }
   printf '%s\n' "$remote_sha" > "$STATE_DIR/pending-sha" || return 1
-  git merge --ff-only --quiet "origin/$BRANCH" || { log "Fast-forward failed; no restart performed"; return 1; }
+  git -c core.fileMode=false merge --ff-only --quiet "origin/$BRANCH" || { log "Fast-forward failed; no restart performed"; return 1; }
 
   if [ -x "$APP_DIR/.venv/bin/pip" ] && [ -f requirements.txt ]; then
     "$APP_DIR/.venv/bin/pip" install -q -r requirements.txt || { log "Dependency install failed"; return 1; }
