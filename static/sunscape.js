@@ -27,7 +27,7 @@ function setLocationBusy(busy,label='Use my location') {
 }
 function setSearchBusy(busy) {
   const b=$('search-button'); if (!b) return;
-  b.disabled=busy; b.textContent=busy?'READING SKY':'READ THE SKY';
+  b.disabled=busy; b.textContent=busy?'Loading…':'Search';
 }
 function finishBoot() {
   requestAnimationFrame(() => {
@@ -49,7 +49,7 @@ function getSavedPlace() {
 async function searchPlaces(event) {
   event.preventDefault();
   const query=$('query')?.value.trim() || ''; if(query.length<2) return;
-  showError(); setSearchBusy(true);
+  hidden('results',true); showError(); setSearchBusy(true);
   try {
     const r=await fetch(`/api/search?q=${encodeURIComponent(query)}`, {cache:'no-store'}); const data=await r.json();
     if(!r.ok) throw new Error(data.error || 'Search failed');
@@ -57,6 +57,7 @@ async function searchPlaces(event) {
     if (box) {
       box.innerHTML=(data.results||[]).map((p,i)=>`<button type='button' data-place='${i}'><span><strong>${esc(p.name)}</strong><small>${esc([p.admin1,p.country].filter(Boolean).join(', '))}</small></span><b>→</b></button>`).join('');
       box.hidden=!(data.results||[]).length; box._places=data.results||[];
+      if (!box._places.length) showError('No places found. Try a nearby town or postcode.');
     }
   } catch(e){ showError(e.message||'Search failed'); }
   finally { setSearchBusy(false); }
@@ -149,7 +150,11 @@ function render() {
   if(state.meta.timezoneAbbreviation) metaBits.push(state.meta.timezoneAbbreviation);
   if(Number.isFinite(Number(state.meta.elevation))) metaBits.push(`${Math.round(Number(state.meta.elevation))} m elevation`);
   text('place-meta',metaBits.join(' · '));
-  document.querySelectorAll('[data-event]').forEach(b=>b.classList.toggle('active',b.dataset.event===state.activeEvent));
+  document.querySelectorAll('[data-event]').forEach(button => {
+    const selected = button.dataset.event === state.activeEvent;
+    button.classList.toggle('active', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
 
   text('event-kicker',`${state.activeEvent.toUpperCase()} POTENTIAL`);
   text('score-value',featured.score.score ?? '—');

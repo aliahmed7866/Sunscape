@@ -41,11 +41,22 @@ deploy_once() {
     "$APP_DIR/.venv/bin/pip" install -q -r requirements.txt || { log "Dependency install failed"; return 1; }
   fi
 
-  if ! sv restart "$SERVICE" >/dev/null 2>&1; then
+  bash termux/install-boot.sh || return 1
+  local service_dir="${SVDIR:-$PREFIX/var/service}/$SERVICE"
+  if [ -e "$service_dir/down" ]; then
+    printf '%s\n' "$remote_sha" > "$STATE_DIR/last_successful_sha"
+    log "Updated files. Sunscape remains off."
+    return 0
+  fi
+  # Signal the current process only. A simultaneous Stop always wins.
+  if ! sv term "$service_dir" >/dev/null 2>&1; then
     log "Service restart failed: $SERVICE"
     return 1
   fi
 
+  if [ -f "${SUNSCAPE_CONFIG_DIR:-$HOME/.config/sunscape}/service.json" ]; then
+    PORT="$(python -c 'import json,sys; print(int(json.load(open(sys.argv[1]))["port"]))' "${SUNSCAPE_CONFIG_DIR:-$HOME/.config/sunscape}/service.json")" || return 1
+  fi
   for _ in 1 2 3 4 5 6; do
     sleep 2
     if health_ok; then
