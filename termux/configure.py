@@ -54,6 +54,8 @@ def main():
     with registry.with_name(registry.name + ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         data = json.loads(registry.read_text()) if registry.exists() else {"apps": []}
+        if not isinstance(data, dict) or not isinstance(data.get('apps'), list):
+            raise ValueError('Invalid Admin Hub registry. Existing settings were preserved.')
         if args.action == "select":
             reserved = {int(row["port"]) for row in data.get("apps", []) if row.get("id") != "sunscape" and row.get("port")}
             print(select_port(os.environ.get("SUNSCAPE_PORT"), saved.get("port"), reserved))
