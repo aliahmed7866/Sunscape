@@ -11,12 +11,7 @@ termux-wake-lock >/dev/null 2>&1 || true
 
 export SVDIR="$PREFIX/var/service"
 [ ! -f "$PREFIX/etc/profile.d/start-services.sh" ] || . "$PREFIX/etc/profile.d/start-services.sh"
-for attempt in {1..20}; do
-  [ ! -p "$SVDIR/sunscape/supervise/ok" ] || break
-  sleep 1
-done
-
-sv up sunscape >/dev/null 2>&1 || true
+# runsv starts enabled services and honours the persistent down file.
 EOF
 chmod +x "$BOOT_SCRIPT"
 

@@ -1,5 +1,6 @@
 """Persist Sunscape's endpoint outside the checkout and register it with the hub."""
 import argparse
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -49,26 +50,29 @@ def main():
     config = Path(os.environ.get("SUNSCAPE_CONFIG_DIR", str(Path.home()/".config/sunscape"))) / "service.json"
     registry = Path(os.environ.get("AYCF_ADMIN_REGISTRY", str(Path.home()/".config/aycf/apps.json")))
     saved = json.loads(config.read_text()) if config.exists() else {}
-    data = json.loads(registry.read_text()) if registry.exists() else {"apps": []}
-    if args.action == "select":
-        reserved = {int(row["port"]) for row in data.get("apps", []) if row.get("id") != "sunscape" and row.get("port")}
-        print(select_port(os.environ.get("SUNSCAPE_PORT"), saved.get("port"), reserved))
-        return
-    port = args.port
-    if not port or not healthy(port):
-        raise SystemExit("Sunscape health verification failed; endpoint settings were not changed")
-    root = str(Path(os.environ["SUNSCAPE_APP_DIR"]).resolve())
-    endpoint = {"port": port, "health_url": f"http://127.0.0.1:{port}/health", "open_url": f"http://127.0.0.1:{port}"}
-    write_json(config, endpoint)
-    row = next((row for row in data.get("apps", []) if row.get("id") == "sunscape"), None)
-    if row is None:
-        row = {"id": "sunscape", "name": "Sunscape"}
-        data.setdefault("apps", []).append(row)
-    row.update(endpoint)
-    row.update(working_dir=root, service="sunscape", update_branch="main",
-               start=[str(Path(root)/".venv/bin/gunicorn"), "--bind", f"127.0.0.1:{port}", "app:app"],
-               update_command=["bash", str(Path(root)/"termux/update-service.sh")])
-    write_json(registry, data)
+    registry.parent.mkdir(parents=True, exist_ok=True)
+    with registry.with_name(registry.name + ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data = json.loads(registry.read_text()) if registry.exists() else {"apps": []}
+        if args.action == "select":
+            reserved = {int(row["port"]) for row in data.get("apps", []) if row.get("id") != "sunscape" and row.get("port")}
+            print(select_port(os.environ.get("SUNSCAPE_PORT"), saved.get("port"), reserved))
+            return
+        port = args.port
+        if not port or not healthy(port):
+            raise SystemExit("Sunscape health verification failed; endpoint settings were not changed")
+        root = str(Path(os.environ["SUNSCAPE_APP_DIR"]).resolve())
+        endpoint = {"port": port, "health_url": f"http://127.0.0.1:{port}/health", "open_url": f"http://127.0.0.1:{port}"}
+        write_json(config, endpoint)
+        row = next((row for row in data.get("apps", []) if row.get("id") == "sunscape"), None)
+        if row is None:
+            row = {"id": "sunscape", "name": "Sunscape"}
+            data.setdefault("apps", []).append(row)
+        row.update(endpoint)
+        row.update(working_dir=root, service="sunscape", update_branch="main",
+                   start=[str(Path(root)/".venv/bin/gunicorn"), "--bind", f"127.0.0.1:{port}", "app:app"],
+                   update_command=["bash", str(Path(root)/"termux/update-service.sh")])
+        write_json(registry, data)
 
 
 if __name__ == "__main__":

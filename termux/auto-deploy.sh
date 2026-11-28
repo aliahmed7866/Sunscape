@@ -41,10 +41,16 @@ deploy_once() {
     "$APP_DIR/.venv/bin/pip" install -q -r requirements.txt || { log "Dependency install failed"; return 1; }
   fi
 
-  if ! sv restart "$SERVICE" >/dev/null 2>&1; then
-    log "Service restart failed: $SERVICE"
-    return 1
-  fi
+  local directory="${SVDIR:-$PREFIX/var/service}/$SERVICE"
+  (
+    flock -w 30 8 || exit 1
+    if [ -e "$directory/down" ]; then
+      log "Updated files while Sunscape is switched off."
+      exit 0
+    fi
+    sv restart "$directory" || exit 1
+  ) 8>"$directory/.power.lock" || { log "Service restart failed: $SERVICE"; return 1; }
+  [ ! -e "$directory/down" ] || return 0
 
   for _ in 1 2 3 4 5 6; do
     sleep 2

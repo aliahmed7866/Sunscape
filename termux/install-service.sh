@@ -6,6 +6,7 @@ export SUNSCAPE_APP_DIR="$APP_DIR"
 SERVICE_DIR="$PREFIX/var/service/sunscape"
 VENV_DIR="$APP_DIR/.venv"
 cd "$APP_DIR"
+command -v flock >/dev/null 2>&1 || pkg install -y util-linux
 command -v sv >/dev/null 2>&1 || pkg install -y termux-services
 # Check before changing the service. Never stop the process occupying a port.
 PORT="$(python termux/configure.py select)"
@@ -14,6 +15,7 @@ PORT="$(python termux/configure.py select)"
 mkdir -p "$SERVICE_DIR"
 {
   printf '#!%s/bin/bash\nexec 2>&1\n' "$PREFIX"
+  printf '[ ! -e %q ] || { sv down %q; exit 0; }\n' "$SERVICE_DIR/down" "$SERVICE_DIR"
   printf 'cd %q\nexport HOST=127.0.0.1\nexport PORT=%q\n' "$APP_DIR" "$PORT"
   printf 'exec %q --bind %q --workers 2 --threads 4 --timeout 60 --access-logfile - --error-logfile - app:app\n' "$VENV_DIR/bin/gunicorn" "127.0.0.1:$PORT"
 } > "$SERVICE_DIR/run.new"
@@ -36,11 +38,18 @@ if [ "$ready" != 1 ]; then
   echo 'Sunscape supervisor did not start. Open a new Termux session and rerun this installer.' >&2
   exit 1
 fi
+# Serialize activation with Admin Hub so an update cannot undo Stop.
+exec 8>"$SERVICE_DIR/.power.lock"
+flock -w 30 8
+bash termux/install-boot.sh
+if [ -e "$SERVICE_DIR/down" ]; then
+  echo "Updated service files. The service is switched off."
+  exit 0
+fi
 sv-enable sunscape
 sv -w 15 restart "$SERVICE_DIR"
 for attempt in {1..15}; do
   if "$VENV_DIR/bin/python" termux/configure.py save "$PORT"; then
-    bash termux/install-boot.sh
     printf '[Sunscape] Ready: http://127.0.0.1:%s (Admin Hub updated)\n' "$PORT"
     exit 0
   fi
