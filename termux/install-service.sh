@@ -40,7 +40,10 @@ bash termux/install-boot.sh
 # An older watcher already in memory would still restart a stopped service.
 # TERM reloads an enabled watcher under runit and leaves a stopped watcher off.
 watcher="$PREFIX/var/service/sunscape-deploy"
-if [ -x "$watcher/run" ]; then sv term "$watcher"; fi
+if [ -x "$watcher/run" ]; then
+  bash termux/install-auto-deploy.sh --refresh
+  sv term "$watcher"
+fi
 # Serialize the final state change with Admin Hub. Dependencies can install while stopped.
 command -v flock >/dev/null || pkg install -y util-linux
 exec 8>"$SERVICE_DIR/.control.lock"
