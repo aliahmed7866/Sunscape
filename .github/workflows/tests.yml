@@ -17,5 +17,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install -r requirements.txt pytest
+      - name: Install service test runtime
+        run: sudo apt-get update && sudo apt-get install -y runit
       - run: python -m pytest -q
       - run: for script in termux/*.sh; do bash -n "$script"; done
